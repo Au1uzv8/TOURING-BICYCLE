@@ -16,7 +16,8 @@ Source repository: **https://github.com/Au1uzv8/TOURING-BICYCLE**
 
 ## Features
 
-- Photo header, 9AU-PORTFOLIO app icon and profile image
+- Photo header, with the owner's profile photo used as the brand icon, favicon and PWA icon
+- The separate avatar beside the language toggle is intentionally omitted; EN / TH remains the last control in the top bar
 - Single TH / EN toggle, remembered in `localStorage`
 - Live data from Google Sheets through the public GViz JSONP endpoint
 - Auto refresh every 5 minutes and a manual refresh button
