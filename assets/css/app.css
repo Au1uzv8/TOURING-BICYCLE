@@ -2354,6 +2354,10 @@ body.modal-open {
   z-index: 3;
 }
 
+.page {
+  max-width: 2160px;
+}
+
 .topbar {
   background: rgba(8, 11, 14, 0.96);
 }
