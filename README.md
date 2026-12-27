@@ -4,7 +4,9 @@ Interactive public web dashboard for the Touring Bicycle Google Sheet.
 
 ## Live site
 
-Production URL will be added here after the first GitHub Pages deployment.
+Production URL: **https://au1uzv8.github.io/TOURING-BICYCLE/**
+
+Source repository: **https://github.com/Au1uzv8/TOURING-BICYCLE**
 
 - Source: [TOURING BICYCLE SHEET](https://docs.google.com/spreadsheets/d/18pBEYhG3DxLOx5iX8oXKdhT_NeGJsFrmuKXAGWNm5Cc/edit?gid=868748224#gid=868748224)
 - Sheet: `Ride`
