@@ -161,9 +161,13 @@
           </article>
 
           <article class="card next-card" id="nextCard">
-            <div class="next-map" id="nextMap" aria-hidden="true"></div>
+            <div class="next-map" id="nextMap" role="region" aria-label="Interactive route map"></div>
+            <span class="map-interact-badge" id="mapInteractBadge">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v18M16 3v18M3 8h18M3 16h18"/></svg>
+              <span data-i18n="mapInteractHint">ลาก · ซูมแผนที่</span>
+            </span>
             <div class="next-info">
-              <p class="card-kicker">NEXT EXPEDITION</p>
+              <p class="card-kicker" id="nextCardKicker">NEXT EXPEDITION</p>
               <span class="next-eyebrow" id="nextEyebrow"></span>
               <h2><span id="nextTitleA"></span><br><em id="nextTitleB"></em></h2>
               <span class="next-date" id="nextDate"></span>
@@ -173,7 +177,7 @@
                 <div><strong id="nextStatsAlt">—</strong><span data-i18n="nextAltLbl">ความสูง (m)</span></div>
               </div>
               <button class="route-link" id="nextRouteBtn" type="button">
-                <span data-i18n="viewRoute">ดูเส้นทางและจุดแวะ</span>
+                <span id="nextRouteBtnLabel" data-i18n="viewRoute">ดูเส้นทางและจุดแวะ</span>
                 <svg viewBox="0 0 24 24"><path d="M5 12h14M14 7l5 5-5 5"/></svg>
               </button>
             </div>
@@ -317,7 +321,7 @@
     <div class="modal-shell">
       <div class="modal-head">
         <div>
-          <p class="card-kicker">NEXT EXPEDITION · PUBLIC ROUTE</p>
+          <p class="card-kicker" id="routeDialogKicker">NEXT EXPEDITION · PUBLIC ROUTE</p>
           <h2 id="routeDialogTitle"></h2>
           <p class="modal-sub" id="routeSubtitle"></p>
         </div>
@@ -380,7 +384,6 @@
   <script src="assets/js/config.js"></script>
   <script src="assets/js/i18n.js"></script>
   <script src="assets/js/data.js"></script>
-  <script src="assets/js/geo.js"></script>
   <script src="assets/js/charts.js"></script>
   <script src="assets/js/app.js"></script>
 </body>

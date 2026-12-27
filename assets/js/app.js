@@ -34,6 +34,8 @@
       measures: CFG.defaults.pivotMeasures.slice()
     },
     pivotView: null,
+    cardMap: null,
+    cardLayer: null,
     routeMap: null,
     routeLayer: null,
     routeMarkers: [],
@@ -523,14 +525,6 @@
     C.renderScatter(wrap, filtered, state.lang);
   }
 
-  function geoProject(geo, lat, lon) {
-    const p = geo.proj;
-    return {
-      x: p.ox + (lon - p.lon0) * p.kx,
-      y: p.oy + (p.lat0 - lat) * p.ky
-    };
-  }
-
   function shortMapPlace(row, role) {
     if (!row) return '';
     if (row.province === 'กรุงเทพมหานคร' || row.province === 'กรุงเทพ') return state.lang === 'en' ? 'Bangkok' : 'กรุงเทพฯ';
@@ -541,73 +535,139 @@
     return state.lang === 'en' ? (EN_PLACE_SHORT[row.province] || I18N.value('province', row.province, 'en') || row.province) : row.province;
   }
 
-  function renderNextMap(nextTrip, globalRows) {
-    const wrap = $('#nextMap');
-    const geo = window.BIKE_GEO;
-    if (!wrap || !geo) return;
-    const p = geo.proj;
-    const project = (lat, lon) => geoProject(geo, lat, lon);
-    const planned = nextTrip ? nextTrip.rows.slice().sort((a, b) => (a.dateMs || 0) - (b.dateMs || 0)).filter((row) => Number.isFinite(row.lat) && Number.isFinite(row.lon)) : [];
-    const routePts = planned.map((row) => project(row.lat, row.lon));
-    const routeD = routePts.map((pt, index) => `${index === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ');
-    const start = routePts[0];
-    const end = routePts[routePts.length - 1];
+  function hasActiveDataFilters() {
+    return ['year', 'status', 'province', 'region', 'country', 'cycling', 'lodge'].some((key) => state.filters[key] !== 'all') || Boolean(state.filters.q);
+  }
 
-    let foot = '';
-    globalRows.forEach((row) => {
-      if (row.statusCode === 'plan' || !Number.isFinite(row.lat) || !Number.isFinite(row.lon)) return;
-      const pt = project(row.lat, row.lon);
-      foot += `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="1.2" fill="#f3c453" opacity=".23"/>`;
-    });
-    let grid = '';
-    [10, 15, 20].forEach((lat) => {
-      const y = project(lat, p.lon0).y;
-      grid += `<line x1="0" y1="${y.toFixed(1)}" x2="${geo.width}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,.04)" stroke-dasharray="2 7" stroke-width=".8"/>`;
-    });
-    [100, 103, 106].forEach((lon) => {
-      const x = project(0, lon).x;
-      grid += `<line x1="${x.toFixed(1)}" y1="0" x2="${x.toFixed(1)}" y2="${geo.height}" stroke="rgba(255,255,255,.04)" stroke-dasharray="2 7" stroke-width=".8"/>`;
-    });
-    const country = geo.paths.map((d) => `<path d="${d}"/>`).join('');
-    let overlay = '';
-    if (routePts.length) {
-      const startLabel = shortMapPlace(planned[0], 'start');
-      const endLabel = shortMapPlace(planned[planned.length - 1], 'end');
-      const startRectW = Math.max(48, startLabel.length * (state.lang === 'en' ? 6 : 8.4) + 16);
-      const endRectW = Math.max(50, endLabel.length * (state.lang === 'en' ? 6 : 9) + 18);
-      const startLabelX = 10;
-      const startLabelY = 202;
-      const endLabelX = Math.min(geo.width - endRectW - 4, 148);
-      const endLabelY = 88;
-      overlay += `<path d="${routeD}" fill="none" stroke="#0b1015" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round" opacity=".82"/>`;
-      overlay += `<path d="${routeD}" fill="none" stroke="url(#routeStroke)" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round" filter="url(#routeGlow)"/>`;
-      overlay += routePts.map((pt) => `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="2.25" fill="#ffb15d" stroke="#2a170a" stroke-width=".9"/>`).join('');
-      overlay += `<circle cx="${start.x.toFixed(1)}" cy="${start.y.toFixed(1)}" r="5.5" fill="#11171c" stroke="#f3c453" stroke-width="1.7"/><circle cx="${start.x.toFixed(1)}" cy="${start.y.toFixed(1)}" r="2" fill="#f3c453"/>`;
-      overlay += `<circle cx="${end.x.toFixed(1)}" cy="${end.y.toFixed(1)}" r="6.5" fill="#ff7a1c" opacity=".16"/><circle cx="${end.x.toFixed(1)}" cy="${end.y.toFixed(1)}" r="4.4" fill="#11171c" stroke="#ff8b35" stroke-width="1.8"/><circle cx="${end.x.toFixed(1)}" cy="${end.y.toFixed(1)}" r="1.7" fill="#ffc178"/>`;
-      overlay += `<path d="M${start.x.toFixed(1)} ${(start.y + 4).toFixed(1)} L${startLabelX + startRectW - 10} ${startLabelY + 10}" fill="none" stroke="rgba(243,196,83,.55)" stroke-width=".75"/>`;
-      overlay += `<g transform="translate(${startLabelX} ${startLabelY})"><rect width="${startRectW.toFixed(1)}" height="21" rx="6.5" fill="#0d1319" stroke="rgba(243,196,83,.32)" stroke-width=".8"/><text x="${(startRectW / 2).toFixed(1)}" y="14" text-anchor="middle" fill="#f6d78a" font-family="Bahnschrift, Leelawadee UI, Segoe UI, sans-serif" font-size="9.5" font-weight="600">${esc(startLabel)}</text></g>`;
-      overlay += `<path d="M${(end.x + 4).toFixed(1)} ${end.y.toFixed(1)} L${endLabelX} ${endLabelY + 11}" fill="none" stroke="rgba(255,139,53,.62)" stroke-width=".75"/>`;
-      overlay += `<g transform="translate(${endLabelX} ${endLabelY})"><rect width="${endRectW.toFixed(1)}" height="21" rx="6.5" fill="#17110c" stroke="rgba(255,139,53,.42)" stroke-width=".8"/><text x="${(endRectW / 2).toFixed(1)}" y="14" text-anchor="middle" fill="#ffba80" font-family="Bahnschrift, Leelawadee UI, Segoe UI, sans-serif" font-size="9.5" font-weight="600">${esc(endLabel)}</text></g>`;
+  function tripSummaryByName(name) {
+    if (!state.data || !name) return null;
+    const rows = state.data.rows.filter((row) => row.trip === name);
+    return rows.length ? D.tripSummaries(rows)[0] : null;
+  }
+
+  function getRouteContext() {
+    if (!state.data) return { mode: 'empty', source: null, trip: null };
+    if (state.filters.trip !== 'all') {
+      const chosen = tripSummaryByName(state.filters.trip);
+      if (chosen) return { mode: 'selected', source: 'trip', trip: chosen };
     }
-    wrap.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${geo.width} ${geo.height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-      <defs>
-        <linearGradient id="mapFill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a2a33"/><stop offset=".55" stop-color="#16232c"/><stop offset="1" stop-color="#101b23"/></linearGradient>
-        <linearGradient id="routeStroke" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#f3c453"/><stop offset=".45" stop-color="#ff983f"/><stop offset="1" stop-color="#ff6a12"/></linearGradient>
-        <filter id="routeGlow" x="-80%" y="-30%" width="260%" height="160%"><feGaussianBlur stdDeviation="3.2" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-      </defs>
-      <g>${grid}</g>
-      <g fill="url(#mapFill)" stroke="#3b4e5b" stroke-width=".72" stroke-linejoin="round">${country}</g>
-      <g>${foot}</g>
-      ${overlay}
-    </svg>`;
+    if (hasActiveDataFilters()) {
+      const names = Array.from(new Set(state.filtered.map((row) => row.trip)));
+      if (names.length === 1) {
+        const single = D.tripSummaries(state.filtered)[0];
+        if (single) return { mode: 'selected', source: 'filter', trip: single };
+      }
+    }
+    const next = D.nextPlanned(state.data.rows, todayIso());
+    if (next.trip && next.state !== 'past') return { mode: 'next', source: 'next', nextState: next.state, trip: next.trip };
+    return { mode: 'empty', source: null, trip: null };
+  }
+
+  function routePopupHtml(row, index) {
+    return `<strong>${esc(dateLabel(row.date))} · ${esc(valueLabel('province', row.province))}</strong><br>${fmt(row.distance, 1)} km · ${fmt(row.altitude, 0)} m<br><span class="popup-coords">${esc(row.lat.toFixed(6))}, ${esc(row.lon.toFixed(6))}</span>`;
+  }
+
+  function initCardMap() {
+    if (state.cardMap) return true;
+    if (!window.L) return false;
+    const element = $('#nextMap');
+    if (!element) return false;
+    const L = window.L;
+    const map = L.map(element, {
+      zoomControl: false,
+      attributionControl: true,
+      scrollWheelZoom: false,
+      doubleClickZoom: true,
+      dragging: true,
+      touchZoom: true,
+      keyboard: true,
+      center: [14.5, 100.5],
+      zoom: 6,
+      minZoom: 4,
+      maxZoom: 16
+    });
+    if (map.attributionControl) map.attributionControl.setPrefix(false);
+    const labelsPane = map.createPane('cardLabels');
+    labelsPane.style.zIndex = '450';
+    labelsPane.style.pointerEvents = 'none';
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Tiles &copy; <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>',
+      maxZoom: 16
+    }).addTo(map);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 16,
+      pane: 'cardLabels',
+      opacity: 0.74
+    }).addTo(map);
+    state.cardLayer = L.layerGroup().addTo(map);
+    state.cardMap = map;
+    return true;
+  }
+
+  function renderCardRoute(context) {
+    if (state.view !== 'overview') return;
+    if (!initCardMap()) {
+      const fallback = $('#nextMap');
+      if (fallback) fallback.innerHTML = `<div class="chart-empty compact"><span>${esc(t('routeEmpty'))}</span></div>`;
+      return;
+    }
+    const L = window.L;
+    const rows = context.trip
+      ? context.trip.rows.slice().sort((a, b) => (a.dateMs || 0) - (b.dateMs || 0)).filter((row) => Number.isFinite(row.lat) && Number.isFinite(row.lon))
+      : [];
+    state.cardLayer.clearLayers();
+    state.cardMap.invalidateSize();
+    if (!rows.length) {
+      state.cardMap.setView([15, 101], 5, { animate: false });
+      return;
+    }
+    const latlngs = rows.map((row) => [row.lat, row.lon]);
+    L.polyline(latlngs, { color: '#080c10', weight: 7, opacity: 0.82, lineJoin: 'round', lineCap: 'round' }).addTo(state.cardLayer);
+    L.polyline(latlngs, { color: '#ff8b35', weight: 3.1, opacity: 0.98, lineJoin: 'round', lineCap: 'round' }).addTo(state.cardLayer);
+    const numbered = context.mode === 'next' && rows.length <= 16;
+    rows.forEach((row, index) => {
+      const first = index === 0;
+      const last = index === rows.length - 1;
+      let marker;
+      if (numbered) {
+        const icon = L.divIcon({
+          className: 'route-marker-wrap',
+          html: `<span class="route-marker card-route-marker ${first ? 'start' : ''} ${last ? 'end' : ''}">${index + 1}</span>`,
+          iconSize: [22, 22],
+          iconAnchor: [11, 11]
+        });
+        marker = L.marker([row.lat, row.lon], { icon, keyboard: true, title: `${dateLabel(row.date)} · ${row.province}` });
+      } else {
+        marker = L.circleMarker([row.lat, row.lon], {
+          radius: first || last ? 5.6 : 3.7,
+          color: first ? '#ffe2a1' : last ? '#ffb778' : '#2a170a',
+          weight: first || last ? 2 : 1.1,
+          fillColor: first ? '#f3c453' : last ? '#ff7a1c' : '#ff9b45',
+          fillOpacity: 0.96
+        });
+      }
+      marker.bindPopup(routePopupHtml(row, index));
+      marker.bindTooltip(`${index + 1}. ${dateLabel(row.date, 'shortNoYear')} · ${valueLabel('province', row.province)}`, {
+        direction: 'top',
+        offset: [0, -4],
+        opacity: 0.96,
+        className: 'route-map-tip'
+      });
+      marker.addTo(state.cardLayer);
+    });
+    state.cardMap.fitBounds(L.latLngBounds(latlngs), {
+      paddingTopLeft: [18, 20],
+      paddingBottomRight: [18, 18],
+      maxZoom: context.mode === 'next' ? 8 : 10
+    });
   }
 
   function renderNextCard() {
     if (!state.data) return;
-    const next = D.nextPlanned(state.data.rows, todayIso());
-    const isUpcoming = next.state === 'upcoming';
-    const isActive = next.state === 'active';
-    const hasTrip = Boolean(next.trip);
+    const context = getRouteContext();
+    const trip = context.trip;
+    const hasTrip = Boolean(trip);
+    const isSelected = context.mode === 'selected';
     const eyebrow = $('#nextEyebrow');
     const titleA = $('#nextTitleA');
     const titleB = $('#nextTitleB');
@@ -616,22 +676,31 @@
     const statsKm = $('#nextStatsKm');
     const statsAlt = $('#nextStatsAlt');
     const routeBtn = $('#nextRouteBtn');
+    const routeBtnLabel = $('#nextRouteBtnLabel');
+    const kicker = $('#nextCardKicker');
     const nextCard = $('#nextCard');
-    if (nextCard) nextCard.classList.toggle('is-empty', !hasTrip);
+    if (nextCard) {
+      nextCard.classList.toggle('is-empty', !hasTrip);
+      nextCard.classList.toggle('is-selected-route', isSelected);
+    }
+    if (kicker) kicker.textContent = isSelected ? 'SELECTED ROUTE' : 'NEXT EXPEDITION';
 
     if (hasTrip) {
-      const parts = tripDisplay(next.trip.trip, state.lang);
-      if (eyebrow) eyebrow.textContent = t(isActive ? 'nextLabelActive' : 'nextLabel');
+      const parts = tripDisplay(trip.trip, state.lang);
+      if (eyebrow) eyebrow.textContent = isSelected
+        ? t(context.source === 'trip' ? 'selectedRouteLabel' : 'selectedFilterRouteLabel')
+        : t(context.nextState === 'active' ? 'nextLabelActive' : 'nextLabel');
       if (titleA) titleA.textContent = parts.a;
       if (titleB) titleB.textContent = parts.b || '';
-      if (nextDate) nextDate.textContent = dateRangeLabel(next.trip.start, next.trip.end);
-      if (statsDays) statsDays.textContent = fmt(next.trip.days, 0);
-      if (statsKm) statsKm.textContent = fmt(next.trip.distance, 0);
-      if (statsAlt) statsAlt.textContent = fmt(next.trip.altitude, 0);
+      if (nextDate) nextDate.textContent = dateRangeLabel(trip.start, trip.end);
+      if (statsDays) statsDays.textContent = fmt(trip.days, 0);
+      if (statsKm) statsKm.textContent = fmt(trip.distance, 0);
+      if (statsAlt) statsAlt.textContent = fmt(trip.altitude, 0);
       if (routeBtn) {
         routeBtn.disabled = false;
         routeBtn.classList.remove('is-disabled');
       }
+      if (routeBtnLabel) routeBtnLabel.textContent = isSelected ? t('openFullRoute') : t('viewRoute');
     } else {
       if (eyebrow) eyebrow.textContent = t('nextLabelNone');
       if (titleA) titleA.textContent = t('routeNoPlan');
@@ -644,8 +713,9 @@
         routeBtn.disabled = true;
         routeBtn.classList.add('is-disabled');
       }
+      if (routeBtnLabel) routeBtnLabel.textContent = t('viewRoute');
     }
-    renderNextMap(hasTrip ? next.trip : null, state.data.rows);
+    renderCardRoute(context);
   }
 
   function renderStatus(filtered) {
@@ -1003,22 +1073,25 @@
 
   function openRouteDialog() {
     if (!state.data) return;
-    const next = D.nextPlanned(state.data.rows, todayIso());
-    if (!next.trip) {
+    const context = getRouteContext();
+    const trip = context.trip;
+    if (!trip) {
       showToast(t('routeNoPlan'));
       return;
     }
-    const rows = next.trip.rows.slice().sort((a, b) => (a.dateMs || 0) - (b.dateMs || 0));
-    const parts = tripDisplay(next.trip.trip, state.lang);
+    const rows = trip.rows.slice().sort((a, b) => (a.dateMs || 0) - (b.dateMs || 0));
+    const parts = tripDisplay(trip.trip, state.lang);
     const title = parts.b ? `${parts.a} · ${parts.b}` : parts.a;
+    const kicker = $('#routeDialogKicker');
+    if (kicker) kicker.textContent = context.mode === 'selected' ? 'SELECTED ROUTE · PUBLIC ROUTE' : 'NEXT EXPEDITION · PUBLIC ROUTE';
     $('#routeDialogTitle').textContent = title;
-    $('#routeSubtitle').textContent = dateRangeLabel(next.trip.start, next.trip.end);
+    $('#routeSubtitle').textContent = dateRangeLabel(trip.start, trip.end);
     const summary = $('#routeSummary');
     if (summary) {
       summary.innerHTML = `
         <div><span>${esc(t('routeSummaryDays'))}</span><strong>${fmt(rows.length, 0)} <small>${esc(t('daysLabel'))}</small></strong></div>
-        <div><span>${esc(t('routeSummaryDistance'))}</span><strong>${fmt(next.trip.distance, 0)} <small>km</small></strong></div>
-        <div><span>${esc(t('routeSummaryAltitude'))}</span><strong>${fmt(next.trip.altitude, 0)} <small>m</small></strong></div>
+        <div><span>${esc(t('routeSummaryDistance'))}</span><strong>${fmt(trip.distance, 0)} <small>km</small></strong></div>
+        <div><span>${esc(t('routeSummaryAltitude'))}</span><strong>${fmt(trip.altitude, 0)} <small>m</small></strong></div>
         <div><span>${esc(t('routeStart'))}</span><strong class="small">${esc(shortMapPlace(rows[0], 'start'))}</strong></div>
         <div><span>${esc(t('routeEnd'))}</span><strong class="small">${esc(shortMapPlace(rows[rows.length - 1], 'end'))}</strong></div>`;
     }
@@ -1049,21 +1122,37 @@
       const latlngs = valid.map((row) => [row.lat, row.lon]);
       L.polyline(latlngs, { color: '#0b1015', weight: 8, opacity: 0.8, lineJoin: 'round', lineCap: 'round' }).addTo(state.routeLayer);
       L.polyline(latlngs, { color: '#ff8b35', weight: 3.5, opacity: 0.98, lineJoin: 'round', lineCap: 'round' }).addTo(state.routeLayer);
+      const numbered = valid.length <= 16;
       valid.forEach((row, index) => {
-        const icon = L.divIcon({
-          className: 'route-marker-wrap',
-          html: `<span class="route-marker">${index + 1}</span>`,
-          iconSize: [28, 28],
-          iconAnchor: [14, 14]
-        });
-        const marker = L.marker([row.lat, row.lon], { icon, keyboard: true, title: `${dateLabel(row.date)} · ${row.province}` }).addTo(state.routeLayer);
-        marker.bindPopup(`<strong>${esc(dateLabel(row.date))} · ${esc(row.province)}</strong><br>${fmt(row.distance, 1)} km · ${fmt(row.altitude, 0)} m<br><span class="popup-coords">${esc(row.lat.toFixed(6))}, ${esc(row.lon.toFixed(6))}</span>`);
+        const first = index === 0;
+        const last = index === valid.length - 1;
+        let marker;
+        if (numbered) {
+          const icon = L.divIcon({
+            className: 'route-marker-wrap',
+            html: `<span class="route-marker ${first ? 'start' : ''} ${last ? 'end' : ''}">${index + 1}</span>`,
+            iconSize: [28, 28],
+            iconAnchor: [14, 14]
+          });
+          marker = L.marker([row.lat, row.lon], { icon, keyboard: true, title: `${dateLabel(row.date)} · ${row.province}` });
+        } else {
+          marker = L.circleMarker([row.lat, row.lon], {
+            radius: first || last ? 6.2 : 4.3,
+            color: first ? '#ffe2a1' : last ? '#ffb778' : '#2a170a',
+            weight: first || last ? 2 : 1.2,
+            fillColor: first ? '#f3c453' : last ? '#ff7a1c' : '#ff9b45',
+            fillOpacity: 0.97
+          });
+          marker.bindTooltip(`${index + 1}. ${dateLabel(row.date, 'shortNoYear')} · ${valueLabel('province', row.province)}`, { direction: 'top', offset: [0, -5], className: 'route-map-tip' });
+        }
+        marker.bindPopup(routePopupHtml(row, index));
         marker.on('click', () => {
           $$('.route-stop').forEach((item) => item.classList.remove('is-active'));
           const item = document.querySelector(`[data-route-index="${index}"]`);
           if (item) item.classList.add('is-active');
         });
         state.routeMarkers.push(marker);
+        marker.addTo(state.routeLayer);
       });
       state.routeMap.fitBounds(L.latLngBounds(latlngs), { padding: [28, 28], maxZoom: 10 });
       $$('.route-stop').forEach((item) => {
@@ -1213,6 +1302,12 @@
     $$('.nav-tab').forEach((button) => button.classList.toggle('active', button.dataset.view === state.view));
     $$('.view').forEach((section) => section.classList.toggle('active', section.id === `view-${state.view}`));
     renderAll();
+    if (state.view === 'overview' && state.cardMap) {
+      window.setTimeout(() => {
+        state.cardMap.invalidateSize();
+        renderNextCard();
+      }, 0);
+    }
     syncUrl();
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
@@ -1396,7 +1491,13 @@
     window.addEventListener('resize', () => {
       window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(() => {
-        if (state.data) renderAll();
+        if (state.data) {
+          renderAll();
+          if (state.cardMap) {
+            state.cardMap.invalidateSize();
+            renderNextCard();
+          }
+        }
       }, 150);
     });
   }

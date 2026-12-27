@@ -25,7 +25,10 @@ Source repository: **https://github.com/Au1uzv8/TOURING-BICYCLE**
 - Cross-filtering by clicking year bars, status legend, regions and provinces
 - KPI cards: distance, elevation gain, trips, next-trip countdown
 - Distance × altitude scatter, status/region pulse, yearly distance, province ranking
-- Next Expedition card with a full-height interactive Leaflet route map
+- Embedded interactive Leaflet route map in the main card: drag to pan, pinch/double-click to zoom, click a route point for a popup
+- Selecting a trip from the Trip filter immediately draws its route in the card map; when other filters narrow the data to one trip, that filtered route is shown automatically
+- With no trip-focused filter, the card follows the next planned expedition
+- "Open full route map" opens the large route dialog for the trip currently shown, with every stop and detailed coordinates
 - Pivot Table builder: rows, columns, measures and five detailed filters
 - Pivot drill-down dialog with every daily record for the selected group
 - CSV export of the current pivot table
@@ -111,7 +114,7 @@ The dashboard is public. It exposes planned-trip coordinates in detail, as appro
 
 ## Testing
 
-QA covers 73 assertions across:
+QA covers 91 assertions across:
 
 - Baseline KPIs and corrected totals
 - TH/EN switching and persisted language
@@ -119,6 +122,7 @@ QA covers 73 assertions across:
 - Pivot rows, columns, measures, detailed filters, empty state and CSV export
 - Drill-down totals and adjustment markers
 - Route dialog, nine itinerary stops and Leaflet markers
+- Trip-selected map redraw: embedded Leaflet initialize, markers, drag panning, point popup, single-trip filter routing, long-trip compact markers, mobile embedded map
 - Data note dialog
 - Mobile overflow, mobile pivot, mobile route dialog
 - Deep link state, manual refresh, failed-refresh stale state, retry, initial failure screen
