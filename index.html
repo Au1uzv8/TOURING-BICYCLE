@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080b0e">
+  <meta name="description" content="Touring Bicycle — live dashboard from Google Sheets. Interactive ride atlas, statistics and pivot table.">
+  <title>Touring Bicycle — Ride Dashboard</title>
+  <link rel="icon" type="image/png" href="assets/img/app-icon-192.png">
+  <link rel="apple-touch-icon" href="assets/img/app-icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div id="appLoader" class="app-loader" role="status" aria-live="polite">
+    <div class="loader-card">
+      <img src="assets/img/app-icon.png" alt="" class="loader-icon">
+      <span class="loader-kicker">TOURING BICYCLE · THAILAND</span>
+      <strong id="loaderText" data-i18n="loadingText">กำลังโหลดข้อมูลจาก Google Sheet...</strong>
+      <span class="loader-bar"><i></i></span>
+      <button id="loaderRetryBtn" class="loader-retry" type="button" hidden data-i18n="retryBtn">ลองอีกครั้ง</button>
+    </div>
+  </div>
+
+  <div class="hero-banner" aria-hidden="true">
+    <img src="assets/img/header-bike.jpg" alt="" fetchpriority="high">
+  </div>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Touring Bicycle">
+        <img class="brand-icon" src="assets/img/app-icon.png" alt="Touring Bicycle app icon">
+        <span class="brand-copy">
+          <span class="brand-kicker" data-i18n="brandKicker">TOURING BICYCLE · THAILAND</span>
+          <span class="brand-name">Touring Bicycle</span>
+        </span>
+      </a>
+
+      <nav class="main-nav" aria-label="Dashboard sections">
+        <button class="nav-tab active" type="button" data-view="overview" data-i18n="navOverview">ภาพรวม</button>
+        <button class="nav-tab" type="button" data-view="pivot" data-i18n="navPivot">Pivot Table</button>
+      </nav>
+
+      <div class="top-actions">
+        <button id="refreshBtn" class="live-pill" type="button" title="โหลดข้อมูลอีกครั้ง" aria-label="Refresh from Google Sheet">
+          <i></i><span data-i18n="liveLabel">Google Sheet · Live</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4"/></svg>
+        </button>
+        <button id="langBtn" class="lang-btn" type="button" title="TH / EN" aria-label="Switch language">
+          <span id="langLabel">EN</span>
+        </button>
+        <img class="avatar" src="assets/img/profile.png" alt="Profile">
+      </div>
+    </header>
+
+    <main class="page">
+      <section class="filter-bar" aria-label="Dashboard filters">
+        <div class="filter-field filter-year">
+          <label for="yearFilter" data-i18n="filterYearLbl">ปี</label>
+          <div class="select-wrap">
+            <select id="yearFilter" aria-label="Year"></select>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </div>
+        </div>
+
+        <div class="filter-field filter-trip">
+          <label for="tripFilter" data-i18n="filterTripLbl">ทริป</label>
+          <div class="select-wrap">
+            <select id="tripFilter" aria-label="Trip"></select>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </div>
+        </div>
+
+        <div class="filter-field filter-status">
+          <span class="field-label" data-i18n="filterStatusLbl">สถานะ</span>
+          <div class="status-switch" role="group" aria-label="Trip status">
+            <button class="status-btn active" type="button" data-status="all">ทั้งหมด</button>
+            <button class="status-btn" type="button" data-status="done">ปั่นแล้ว</button>
+            <button class="status-btn" type="button" data-status="plan">แผนปั่น</button>
+          </div>
+        </div>
+
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.3 4.3"/></svg>
+          <input id="searchFilter" type="search" data-i18n-ph="searchPlaceholder" placeholder="ค้นหาจังหวัด, ที่พัก, ทริป...">
+          <kbd class="shortcut" aria-hidden="true">/</kbd>
+        </div>
+
+        <button id="resetFiltersBtn" class="reset-btn" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2.4 6.2"/><path d="M4 5v6h6"/></svg>
+          <span data-i18n="resetBtn">รีเซ็ต</span>
+        </button>
+      </section>
+
+      <div id="activeFilterBar" class="active-filter-bar" hidden>
+        <span class="active-filter-label" data-i18n="extraFiltersActive">ตัวกรองเพิ่มเติม</span>
+        <div id="activeFilterChips" class="active-filter-chips"></div>
+        <button id="clearExtraFiltersBtn" class="active-filter-clear" type="button" data-i18n="clearFilters">ล้างตัวกรองเพิ่มเติม</button>
+      </div>
+
+      <div id="errorBanner" class="error-banner" role="alert" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg>
+        <span id="errorText"></span>
+        <button id="errorRetryBtn" type="button" data-i18n="retryBtn">ลองอีกครั้ง</button>
+      </div>
+
+      <section id="view-overview" class="view active">
+        <section class="kpis" aria-label="Key metrics">
+          <article class="kpi-card kpi-distance">
+            <div class="kpi-top">
+              <span class="kpi-label" data-i18n="kpiDistanceLbl">ระยะทางรวม</span>
+              <span class="kpi-icon"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg></span>
+            </div>
+            <div class="kpi-value"><span id="kpiDistanceValue">—</span><span class="unit">km</span></div>
+            <div class="kpi-sub"><i class="tick done"></i><span id="kpiDistanceSub"></span></div>
+          </article>
+
+          <article class="kpi-card kpi-altitude">
+            <div class="kpi-top">
+              <span class="kpi-label" data-i18n="kpiAltLbl">ความสูงสะสม</span>
+              <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/><path d="m8.5 15 2 2 2-2"/></svg></span>
+            </div>
+            <div class="kpi-value"><span id="kpiAltValue">—</span><span class="unit">m</span></div>
+            <div class="kpi-sub"><i class="tick orange"></i><span id="kpiAltSub"></span></div>
+          </article>
+
+          <article class="kpi-card kpi-trips">
+            <div class="kpi-top">
+              <span class="kpi-label" data-i18n="kpiTripLbl">ทริปทั้งหมด</span>
+              <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h13l-2.3 4.2L18 12H5"/><path d="M2.5 21h5"/></svg></span>
+            </div>
+            <div class="kpi-value"><span id="kpiTripValue">—</span><span class="unit" id="kpiTripUnit" data-i18n="tripUnit">ทริป</span></div>
+            <div class="kpi-sub"><i class="tick gold"></i><span id="kpiTripSub"></span></div>
+          </article>
+
+          <article class="kpi-card kpi-countdown">
+            <div class="kpi-top">
+              <span class="kpi-label" id="kpiCountdownLabel" data-i18n="kpiCountdownLbl">ทริปถัดไปอีก</span>
+              <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M6 2h12M6 22h12M7 2v4l5 6-5 6v4M17 2v4l-5 6 5 6v4"/></svg></span>
+            </div>
+            <div class="kpi-value gold-value"><span id="kpiCountdownValue">—</span><span class="unit" id="kpiCountdownUnit" data-i18n="daysUnit">วัน</span></div>
+            <div class="kpi-sub"><i class="tick gold"></i><span id="kpiCountdownSub"></span></div>
+          </article>
+        </section>
+
+        <section class="main-grid">
+          <article class="card scatter-card">
+            <div class="card-head">
+              <div>
+                <p class="card-kicker">01 / RIDE PROFILE</p>
+                <h2 data-i18n="scatterTitle">ระยะทาง × ความสูง</h2>
+                <p class="card-sub" id="scatterSub"></p>
+              </div>
+              <div class="legend" aria-label="Legend">
+                <span><i class="dot done"></i><span data-i18n="legendDone">ปั่นแล้ว</span></span>
+                <span><i class="dot plan"></i><span data-i18n="legendPlan">แผนปั่น</span></span>
+              </div>
+            </div>
+            <div id="scatterChart" class="scatter-chart" role="img" aria-label="Scatter chart of distance and altitude"></div>
+            <p class="chart-note" id="scatterNote"></p>
+          </article>
+
+          <article class="card next-card" id="nextCard">
+            <div class="next-map" id="nextMap" aria-hidden="true"></div>
+            <div class="next-info">
+              <p class="card-kicker">NEXT EXPEDITION</p>
+              <span class="next-eyebrow" id="nextEyebrow"></span>
+              <h2><span id="nextTitleA"></span><br><em id="nextTitleB"></em></h2>
+              <span class="next-date" id="nextDate"></span>
+              <div class="next-stats">
+                <div><strong id="nextStatsDays">—</strong><span data-i18n="nextDaysLbl">วัน</span></div>
+                <div><strong id="nextStatsKm">—</strong><span>km</span></div>
+                <div><strong id="nextStatsAlt">—</strong><span data-i18n="nextAltLbl">ความสูง (m)</span></div>
+              </div>
+              <button class="route-link" id="nextRouteBtn" type="button">
+                <span data-i18n="viewRoute">ดูเส้นทางและจุดแวะ</span>
+                <svg viewBox="0 0 24 24"><path d="M5 12h14M14 7l5 5-5 5"/></svg>
+              </button>
+            </div>
+          </article>
+
+          <article class="card pulse-card">
+            <div class="card-head">
+              <div>
+                <p class="card-kicker">02 / TRAVEL PULSE</p>
+                <h2 data-i18n="statusTitle">สถานะ &amp; ภูมิภาค</h2>
+              </div>
+            </div>
+            <div id="statusBlock"></div>
+            <div class="region-block">
+              <div class="mini-head"><span data-i18n="regionTitle">สัดส่วนตามภาค</span><span id="regionTotal">—</span></div>
+              <div id="regionList"></div>
+            </div>
+          </article>
+        </section>
+
+        <section class="lower-grid">
+          <article class="card year-card">
+            <div class="card-head compact">
+              <div>
+                <p class="card-kicker">03 / MOMENTUM</p>
+                <h2 data-i18n="yearsTitle">ระยะทางรายปี</h2>
+              </div>
+              <span class="head-note" id="peakYearNote"></span>
+            </div>
+            <div id="yearlyChart" class="yearly-chart" role="img" aria-label="Distance by year bar chart"></div>
+          </article>
+
+          <article class="card province-card">
+            <div class="card-head compact">
+              <div>
+                <p class="card-kicker">04 / PLACES</p>
+                <h2 data-i18n="provinceTitle">จังหวัดที่ปั่นมากที่สุด</h2>
+              </div>
+              <span class="head-note" data-i18n="provinceUnit">โดยจำนวนวัน</span>
+            </div>
+            <div id="provinceList" class="province-list"></div>
+          </article>
+        </section>
+      </section>
+
+      <section id="view-pivot" class="view">
+        <div class="pivot-intro">
+          <div>
+            <p class="card-kicker">PIVOT WORKSPACE</p>
+            <h1 data-i18n="pivotTitle">เจาะลึกด้วย Pivot Table</h1>
+          </div>
+          <p data-i18n="pivotSub">เลือกมิติ แถว คอลัมน์ ตัวชี้วัด และตัวกรอง เพื่อสำรวจข้อมูลจาก Range A:R โดยไม่ต้องออกจาก Dashboard</p>
+        </div>
+
+        <section class="card pivot-builder">
+          <div class="pivot-canvas">
+            <div class="builder-toolbar">
+              <span class="builder-label">PIVOT BUILDER</span>
+              <div class="builder-actions">
+                <button class="builder-btn ghost" id="pivotResetBtn" type="button" data-i18n="pivotReset">รีเซ็ต Pivot</button>
+                <button class="builder-btn export" id="pivotExportBtn" type="button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>
+                  <span data-i18n="exportCsv">ส่งออก CSV</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="shelf-row">
+              <label class="shelf-label" for="pivotRows" data-i18n="rowShelf">แถว</label>
+              <div class="select-wrap shelf-select-wrap">
+                <select id="pivotRows" class="shelf-select"></select>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </div>
+            </div>
+            <div class="shelf-row">
+              <label class="shelf-label" for="pivotCols" data-i18n="colShelf">คอลัมน์</label>
+              <div class="select-wrap shelf-select-wrap">
+                <select id="pivotCols" class="shelf-select"></select>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </div>
+            </div>
+            <div class="shelf-row shelf-row-tall">
+              <span class="shelf-label" data-i18n="valShelf">ค่า</span>
+              <div id="pivotMeasures" class="value-toggles" role="group" aria-label="Pivot measures"></div>
+            </div>
+          </div>
+
+          <aside class="pivot-filters">
+            <div class="palette-head">
+              <h3 data-i18n="detailedFilters">ตัวกรองละเอียด</h3>
+              <span>A:R · 18 FIELDS</span>
+            </div>
+            <p class="pivot-filter-hint" data-i18n="pivotFilterHint">กรองหลายเงื่อนไขพร้อมกันได้ มีผลทั้ง Overview และ Pivot</p>
+            <div class="pivot-filter-grid">
+              <label class="mini-select"><span data-i18n="filterProvince">จังหวัด</span><select id="pfProvince"></select></label>
+              <label class="mini-select"><span data-i18n="filterRegion">ภาค</span><select id="pfRegion"></select></label>
+              <label class="mini-select"><span data-i18n="filterCountry">ประเทศ</span><select id="pfCountry"></select></label>
+              <label class="mini-select"><span data-i18n="filterCycling">ประเภทการปั่น</span><select id="pfCycling"></select></label>
+              <label class="mini-select"><span data-i18n="filterLodge">ประเภทที่พัก</span><select id="pfLodge"></select></label>
+            </div>
+          </aside>
+        </section>
+
+        <section class="card pivot-table-card">
+          <div class="pivot-table-head">
+            <div>
+              <p class="card-kicker">LIVE PIVOT PREVIEW</p>
+              <h2 id="pivotTableTitle"></h2>
+            </div>
+            <div class="table-meta">
+              <span class="row-count" id="pivotTableMeta"></span>
+            </div>
+          </div>
+          <div class="table-scroll" id="pivotTableScroll">
+            <table class="pivot-table" id="pivotTable">
+              <thead id="pivotThead"></thead>
+              <tbody id="pivotBody"></tbody>
+              <tfoot id="pivotFoot"></tfoot>
+            </table>
+          </div>
+          <div id="pivotEmpty" class="pivot-empty" hidden></div>
+          <p class="table-hint"><span class="hint-plus">i</span><span id="pivotHint"></span></p>
+        </section>
+      </section>
+
+      <footer class="page-footer">
+        <span class="footer-range">RANGE A:R</span>
+        <span id="footerCount"></span>
+        <span class="footer-sep"></span>
+        <span id="syncTime"></span>
+        <button id="dataNoteBtn" class="footer-link" type="button" data-i18n="dataQualityLink">บันทึกการปรับข้อมูล</button>
+        <span class="footer-right" id="footerRight">GOOGLE SHEETS</span>
+      </footer>
+    </main>
+  </div>
+
+  <div id="chartTooltip" class="chart-tooltip" role="tooltip" hidden></div>
+  <div id="liveRegion" class="sr-only" aria-live="polite"></div>
+
+  <dialog id="routeDialog" class="modal route-modal" aria-labelledby="routeDialogTitle">
+    <div class="modal-shell">
+      <div class="modal-head">
+        <div>
+          <p class="card-kicker">NEXT EXPEDITION · PUBLIC ROUTE</p>
+          <h2 id="routeDialogTitle"></h2>
+          <p class="modal-sub" id="routeSubtitle"></p>
+        </div>
+        <button class="modal-close" id="closeRouteBtn" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="route-layout">
+        <div class="route-map-wrap">
+          <div id="routeMap" class="route-map"></div>
+          <span class="map-caption" data-i18n="mapCaption">คลิกหมุดเพื่อดูรายละเอียดแต่ละวัน</span>
+        </div>
+        <aside class="route-side">
+          <div id="routeSummary" class="route-summary"></div>
+          <div id="routeItinerary" class="route-itinerary"></div>
+        </aside>
+      </div>
+      <p class="modal-note" data-i18n="routeCoordNote">พิกัดแสดงแบบละเอียดต่อสาธารณะตามที่ได้รับอนุมัติ · ข้อมูลจาก Google Sheet Range A:R</p>
+    </div>
+  </dialog>
+
+  <dialog id="detailDialog" class="modal detail-modal" aria-labelledby="detailDialogTitle">
+    <div class="modal-shell">
+      <div class="modal-head">
+        <div>
+          <p class="card-kicker">PIVOT DRILL-DOWN</p>
+          <h2 id="detailDialogTitle"></h2>
+          <p class="modal-sub" id="detailMeta"></p>
+        </div>
+        <button class="modal-close" id="closeDetailBtn" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div id="detailSummary" class="detail-summary"></div>
+      <div id="detailBody" class="detail-body"></div>
+    </div>
+  </dialog>
+
+  <dialog id="dataDialog" class="modal data-modal" aria-labelledby="dataDialogTitle">
+    <div class="modal-shell">
+      <div class="modal-head">
+        <div>
+          <p class="card-kicker">DATA QUALITY</p>
+          <h2 id="dataDialogTitle" data-i18n="dataNoteTitle">บันทึกการปรับข้อมูล</h2>
+          <p class="modal-sub" data-i18n="dataNoteSub">Dashboard ไม่แก้ข้อมูลใน Google Sheet แต่ปรับค่าที่แสดงในชั้นประมวลผลเท่านั้น</p>
+        </div>
+        <button class="modal-close" id="closeDataBtn" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div id="dataNoteBody" class="data-note-body"></div>
+    </div>
+  </dialog>
+
+  <noscript>
+    <div class="noscript-box">Dashboard นี้ต้องเปิดใช้งาน JavaScript เพื่ออ่านข้อมูลจาก Google Sheet</div>
+  </noscript>
+
+  <script src="assets/vendor/leaflet/leaflet.js"></script>
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/i18n.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/geo.js"></script>
+  <script src="assets/js/charts.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,122 @@
+# Touring Bicycle — Ride Dashboard
+
+Interactive public web dashboard for the Touring Bicycle Google Sheet.
+
+## Live site
+
+Production URL will be added here after the first GitHub Pages deployment.
+
+- Source: [TOURING BICYCLE SHEET](https://docs.google.com/spreadsheets/d/18pBEYhG3DxLOx5iX8oXKdhT_NeGJsFrmuKXAGWNm5Cc/edit?gid=868748224#gid=868748224)
+- Sheet: `Ride`
+- GID: `868748224`
+- Range: `A1:R` (18 columns only)
+- Hosting: GitHub Pages (static, public)
+
+## Features
+
+- Photo header, 9AU-PORTFOLIO app icon and profile image
+- Single TH / EN toggle, remembered in `localStorage`
+- Live data from Google Sheets through the public GViz JSONP endpoint
+- Auto refresh every 5 minutes and a manual refresh button
+- Year, trip, status and free-text search filters
+- Cross-filtering by clicking year bars, status legend, regions and provinces
+- KPI cards: distance, elevation gain, trips, next-trip countdown
+- Distance × altitude scatter, status/region pulse, yearly distance, province ranking
+- Next Expedition card with a full-height interactive Leaflet route map
+- Pivot Table builder: rows, columns, measures and five detailed filters
+- Pivot drill-down dialog with every daily record for the selected group
+- CSV export of the current pivot table
+- Responsive layout for desktop, tablet and mobile
+- Loading, retry, stale-data and empty-filter states
+- Data-adjustment log dialog
+
+## Data policy
+
+The dashboard **never writes to Google Sheets**. All corrections happen in memory.
+
+Any daily `Distance` above `200 km` is replaced by the mean of all other rows in the same trip (including 0 km rest days). At the snapshot used for this release:
+
+| Ride ID | Date | Original km | Replacement km |
+|---|---|---:|---:|
+| 104 | 2023-01-15 | 205.00 | 51.65 |
+| 114 | 2023-02-27 | 741.45 | 53.65 |
+| 153 | 2023-04-07 | 690.55 | 53.65 |
+
+- Raw distance total: 32,223.05 km
+- Dashboard distance total: 30,745.00 km
+- Elevation is unchanged: 128,741 m
+- The replacements use the unrounded trip mean; formatting happens only for display.
+- Threshold and default Pivot configuration are in `assets/js/config.js`.
+
+All other fields, coordinates and statuses are read directly from `A:R`.
+
+### A:R field map
+
+| Column | Field | Use |
+|---|---|---|
+| A | Ride_ID | Stable row key |
+| B | Year | Grouping / filter |
+| C | Date | Parsed as calendar date (no timezone shift) |
+| D | Day | Daily table drill-down |
+| E | Trip Name | Trip grouping and filter |
+| F | Trip Status | done / plan |
+| G | Lodge Type | Pivot dimension and filter |
+| H | Lodge | Search and drill-down |
+| I | Amphoe | Search and drill-down |
+| J | Province | Pivot, ranking and cross-filter |
+| K | Region | Pivot, region pulse and cross-filter |
+| L | Country | Pivot and filter |
+| M | Continents | Search |
+| N | Distance | KPIs, charts and outlier policy |
+| O | Altitude | KPIs and charts |
+| P | Lat/Long | Parsed into latitude / longitude for maps |
+| Q | Cycling Type | Pivot and filter |
+| R | Remark | Search and drill-down |
+
+## Local preview
+
+No build step is required. Use any static server:
+
+```powershell
+python -m http.server 8765 --bind 127.0.0.1 --directory D:\#DEV_BOT\BIKE\dashboard
+```
+
+Open `http://127.0.0.1:8765/`.
+
+Opening `index.html` directly also works for preview; a local HTTP server is recommended for consistent browser behaviour.
+
+## Maintenance
+
+- **Data edits:** edit the same Google Sheet `Ride` tab, columns `A:R`. The next load refreshes automatically.
+- **New rows:** supported automatically; the dashboard reads all rows returned for `A1:R`.
+- **New columns after R:** intentionally ignored. Update the field map, parser and `config.js` first if the data contract changes.
+- **Threshold:** change `OUTLIER_DISTANCE_KM` in `assets/js/config.js`.
+- **Default pivot view:** change `defaults` in `assets/js/config.js`.
+- **Text / labels:** `assets/js/i18n.js`.
+- **Colours and spacing:** tokens at the top of `assets/css/app.css`.
+
+## Privacy
+
+The dashboard is public. It exposes planned-trip coordinates in detail, as approved by the owner. The source Sheet must remain viewable by anyone with the link for the public page to refresh. Do not add sensitive personal data to `A:R` without reviewing that exposure.
+
+## Dependencies
+
+- Leaflet 1.9.4 (vendored locally in `assets/vendor/leaflet`)
+- Esri World Dark Gray Base + Reference tiles for the interactive route map
+- Google Visualization JSONP endpoint for Sheet reads
+- No frontend framework, no build step, no API key stored in the repository
+
+## Testing
+
+QA covers 73 assertions across:
+
+- Baseline KPIs and corrected totals
+- TH/EN switching and persisted language
+- All filters, search, reset and cross-filter clicks
+- Pivot rows, columns, measures, detailed filters, empty state and CSV export
+- Drill-down totals and adjustment markers
+- Route dialog, nine itinerary stops and Leaflet markers
+- Data note dialog
+- Mobile overflow, mobile pivot, mobile route dialog
+- Deep link state, manual refresh, failed-refresh stale state, retry, initial failure screen
+- Direct `file://` preview
