@@ -254,8 +254,27 @@
       'headers=1',
       `_=${Date.now()}`
     ];
-    const response = await jsonpLoad(`${base}?${params.join('&')}`, 25000);
-    return prepare(response);
+    const response = await jsonpLoad(`${base}?${params.join('&')}`, 9000);
+    const dataset = prepare(response);
+    dataset.source = 'live';
+    dataset.snapshotAt = null;
+    dataset.snapshotDate = null;
+    return dataset;
+  }
+
+  function loadSnapshot() {
+    const envelope = window.BIKE_SNAPSHOT;
+    if (!envelope || !envelope.response || !envelope.response.table) {
+      const error = new Error('No bundled snapshot is available');
+      error.code = 'NO_SNAPSHOT';
+      throw error;
+    }
+    const dataset = prepare(envelope.response);
+    dataset.source = 'snapshot';
+    dataset.snapshotAt = envelope.snapshotAt || new Date().toISOString();
+    dataset.snapshotDate = envelope.snapshotDate || dataset.snapshotAt.slice(0, 10);
+    dataset.fetchedAt = dataset.snapshotAt;
+    return dataset;
   }
 
   function summarize(rows) {
@@ -394,6 +413,7 @@
 
   window.BikeData = {
     load,
+    loadSnapshot,
     prepare,
     filterRows,
     summarize,

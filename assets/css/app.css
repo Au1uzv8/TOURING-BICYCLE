@@ -2368,6 +2368,21 @@ body.modal-open {
   animation: spin 850ms linear infinite;
 }
 
+.live-pill.is-snapshot {
+  border-color: rgba(255, 122, 28, 0.28);
+  background: rgba(255, 122, 28, 0.065);
+  color: #dfb180;
+}
+
+.live-pill.is-snapshot i {
+  background: var(--orange-soft);
+  box-shadow: 0 0 0 4px rgba(255, 122, 28, 0.13);
+}
+
+.live-pill.is-snapshot svg {
+  stroke: var(--orange-soft);
+}
+
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
@@ -3918,6 +3933,7 @@ dialog.modal[open] {
   }
 
   .live-pill {
+    display: inline-flex;
     width: 34px;
     padding: 0;
     justify-content: center;

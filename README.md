@@ -20,6 +20,8 @@ Source repository: **https://github.com/Au1uzv8/TOURING-BICYCLE**
 - The separate avatar beside the language toggle is intentionally omitted; EN / TH remains the last control in the top bar
 - Single TH / EN toggle, remembered in `localStorage`
 - Live data from Google Sheets through the public GViz JSONP endpoint
+- Same-origin snapshot fallback in `assets/data/snapshot.js` when a mobile browser or in-app WebView cannot reach Google; the app stays usable and clearly labels the snapshot date
+- Snapshot mode shows a non-blocking banner and Retry; a successful retry automatically returns the dashboard to live mode
 - Auto refresh every 5 minutes and a manual refresh button
 - Year, trip, status and free-text search filters
 - Cross-filtering by clicking year bars, status legend, regions and provinces
@@ -34,6 +36,7 @@ Source repository: **https://github.com/Au1uzv8/TOURING-BICYCLE**
 - CSV export of the current pivot table
 - Responsive layout for desktop, tablet and mobile
 - Loading, retry, stale-data and empty-filter states
+- Mobile refresh icon remains available in the top bar; the snapshot banner also has its own Retry button
 - Data-adjustment log dialog
 
 ## Data policy
@@ -100,6 +103,7 @@ Opening `index.html` directly also works for preview; a local HTTP server is rec
 - **Default pivot view:** change `defaults` in `assets/js/config.js`.
 - **Text / labels:** `assets/js/i18n.js`.
 - **Colours and spacing:** tokens at the top of `assets/css/app.css`.
+- **Refresh fallback snapshot:** run `python D:\#DEV_BOT\BIKE\tools\build_bike_snapshot.py` from the project root, then commit and push `dashboard/assets/data/snapshot.js`. Current fallback snapshot date: 2026-12-28.
 
 ## Privacy
 
@@ -114,7 +118,7 @@ The dashboard is public. It exposes planned-trip coordinates in detail, as appro
 
 ## Testing
 
-QA covers 91 assertions across:
+QA covers 101 assertions across:
 
 - Baseline KPIs and corrected totals
 - TH/EN switching and persisted language
@@ -127,3 +131,4 @@ QA covers 91 assertions across:
 - Mobile overflow, mobile pivot, mobile route dialog
 - Deep link state, manual refresh, failed-refresh stale state, retry, initial failure screen
 - Direct `file://` preview
+- Mobile fallback: blocked GViz loads the bundled snapshot, shows the snapshot banner/timestamp, keeps 558 rows and KPIs usable, retries to live, and only shows the fatal loader when both live source and snapshot are unavailable

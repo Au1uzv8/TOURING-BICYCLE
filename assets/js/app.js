@@ -17,6 +17,7 @@
     filtered: [],
     loading: false,
     error: null,
+    notice: null,
     filters: {
       year: 'all',
       trip: 'all',
@@ -379,6 +380,8 @@
     document.title = state.lang === 'th' ? 'Touring Bicycle — Ride Dashboard' : 'Touring Bicycle — Ride Dashboard (EN)';
     const desc = document.querySelector('meta[name="description"]');
     if (desc) desc.setAttribute('content', state.lang === 'th' ? 'แดชบอร์ดบันทึกการปั่นจักรยานทัวร์ริ่งจาก Google Sheets' : 'Interactive touring-bicycle journal powered by Google Sheets.');
+    updateSourceIndicator();
+    renderNotice();
   }
 
   function setLoader(visible, errorMode) {
@@ -403,6 +406,44 @@
     banner.hidden = !message;
   }
 
+  function snapshotDateText(style) {
+    if (!state.data || state.data.source !== 'snapshot') return '';
+    return D.formatDate(state.data.snapshotDate, state.lang, style || 'short');
+  }
+
+  function updateSourceIndicator() {
+    const isSnapshot = Boolean(state.data && state.data.source === 'snapshot');
+    const pill = $('#refreshBtn');
+    const label = $('#liveLabel');
+    if (pill) pill.classList.toggle('is-snapshot', isSnapshot);
+    if (label) {
+      label.textContent = isSnapshot
+        ? t('snapshotLabel', { date: snapshotDateText('shortNoYear') })
+        : t('liveLabel');
+    }
+  }
+
+  function renderNotice() {
+    if (state.notice === 'snapshot') {
+      showErrorBanner(t('snapshotActive', { date: snapshotDateText() }));
+    } else if (state.notice === 'snapshotOffline') {
+      showErrorBanner(t('snapshotStillOffline', { date: snapshotDateText() }));
+    } else if (state.notice === 'stale') {
+      showErrorBanner(`${t('loadError')} · ${t('staleData')}`);
+    } else {
+      showErrorBanner('');
+    }
+  }
+
+  function adoptDataset(dataset) {
+    state.data = dataset;
+    reconcileFilters();
+    applyLanguage();
+    buildFilterOptions();
+    renderAll();
+    syncUrl();
+  }
+
   async function loadData(isInitial) {
     if (state.loading) return;
     state.loading = true;
@@ -419,25 +460,36 @@
     }
     try {
       const dataset = await D.load();
-      state.data = dataset;
-      reconcileFilters();
-      applyLanguage();
-      buildFilterOptions();
+      state.notice = null;
+      adoptDataset(dataset);
       setLoader(false, false);
-      showErrorBanner('');
-      renderAll();
-      syncUrl();
       announce(t('loadedMessage'));
     } catch (err) {
       state.error = err;
       if (!state.data) {
-        if (loaderText) loaderText.textContent = `${t('loadError')} — ${t('loadErrorHint')}`;
-        if (loaderRetry) loaderRetry.hidden = false;
-        setLoader(true, true);
+        try {
+          const snapshot = D.loadSnapshot();
+          state.notice = 'snapshot';
+          adoptDataset(snapshot);
+          setLoader(false, false);
+          renderNotice();
+          announce(t('snapshotLoadedMessage'));
+        } catch (snapshotError) {
+          if (loaderText) loaderText.textContent = `${t('loadError')} — ${t('loadErrorHint')}`;
+          if (loaderRetry) loaderRetry.hidden = false;
+          setLoader(true, true);
+          announce(t('loadError'));
+        }
+      } else if (state.data.source === 'snapshot') {
+        state.notice = 'snapshotOffline';
+        setLoader(false, false);
+        renderNotice();
+        announce(t('snapshotStillOffline', { date: snapshotDateText() }));
       } else {
-        showErrorBanner(`${t('loadError')} · ${t('staleData')}`);
+        state.notice = 'stale';
+        renderNotice();
+        announce(t('loadError'));
       }
-      announce(t('loadError'));
     } finally {
       state.loading = false;
       setRefreshing(false);
@@ -466,7 +518,11 @@
     const count = $('#footerCount');
     const sync = $('#syncTime');
     if (count) count.textContent = t('footerCount', { rows: fmt(filtered.length), trips: fmt(new Set(filtered.map((row) => row.trip)).size) });
-    if (sync && state.data) sync.textContent = t('syncTime', { time: D.formatDateTime(state.data.fetchedAt, state.lang) });
+    if (sync && state.data) {
+      sync.textContent = state.data.source === 'snapshot'
+        ? t('snapshotTime', { time: D.formatDateTime(state.data.fetchedAt, state.lang) })
+        : t('syncTime', { time: D.formatDateTime(state.data.fetchedAt, state.lang) });
+    }
     const right = $('#footerRight');
     if (right) right.textContent = 'GOOGLE SHEETS · A:R';
   }
