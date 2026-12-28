@@ -19,8 +19,9 @@ Source repository: **https://github.com/Au1uzv8/TOURING-BICYCLE**
 - Photo header, with the owner's profile photo used as the brand icon, favicon and PWA icon
 - The separate avatar beside the language toggle is intentionally omitted; EN / TH remains the last control in the top bar
 - Single TH / EN toggle, remembered in `localStorage`
-- Live data from Google Sheets through the public GViz JSONP endpoint
-- Same-origin snapshot fallback in `assets/data/snapshot.js` when a mobile browser or in-app WebView cannot reach Google; the app stays usable and clearly labels the snapshot date
+- Live data from Google Sheets through two parallel transports: public GViz JSONP and the CORS-enabled XLSX export parsed locally with SheetJS
+- If an in-app WebView blocks third-party JSONP, the XLSX transport still delivers true live data with identical precision
+- Same-origin snapshot fallback in `assets/data/snapshot.js` when both live transports cannot reach Google; the app stays usable and clearly labels the snapshot date
 - Snapshot mode shows a non-blocking banner and Retry; a successful retry automatically returns the dashboard to live mode
 - Auto refresh every 5 minutes and a manual refresh button
 - Year, trip, status and free-text search filters
@@ -112,13 +113,14 @@ The dashboard is public. It exposes planned-trip coordinates in detail, as appro
 ## Dependencies
 
 - Leaflet 1.9.4 (vendored locally in `assets/vendor/leaflet`)
+- SheetJS 0.20.3 mini build (vendored in `assets/vendor/sheetjs`, Apache-2.0 licence included) for reading the Google Sheets XLSX export
 - Esri World Dark Gray Base + Reference tiles for the interactive route map
 - Google Visualization JSONP endpoint for Sheet reads
 - No frontend framework, no build step, no API key stored in the repository
 
 ## Testing
 
-QA covers 101 assertions across:
+QA covers 102 assertions across:
 
 - Baseline KPIs and corrected totals
 - TH/EN switching and persisted language
@@ -131,4 +133,4 @@ QA covers 101 assertions across:
 - Mobile overflow, mobile pivot, mobile route dialog
 - Deep link state, manual refresh, failed-refresh stale state, retry, initial failure screen
 - Direct `file://` preview
-- Mobile fallback: blocked GViz loads the bundled snapshot, shows the snapshot banner/timestamp, keeps 558 rows and KPIs usable, retries to live, and only shows the fatal loader when both live source and snapshot are unavailable
+- Mobile fallback: LINE-style Android UA with GViz blocked loads true live data through XLSX; with both live transports blocked it loads the bundled snapshot, shows the snapshot banner/timestamp, keeps 558 rows and KPIs usable, retries to live, and only shows the fatal loader when both live sources and snapshot are unavailable

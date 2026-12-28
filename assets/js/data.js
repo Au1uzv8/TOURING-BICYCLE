@@ -246,7 +246,49 @@
     };
   }
 
-  async function load() {
+  function xlsxToGvizResponse(rows) {
+    if (!rows.length) {
+      const error = new Error('Empty XLSX response from Google Sheets');
+      error.code = 'BAD_XLSX_RESPONSE';
+      throw error;
+    }
+    const header = rows[0].slice(0, 18).map((value) => cleanText(value));
+    if (header.length !== 18 || header.some((value, index) => value !== CFG.columns[index])) {
+      const error = new Error('Unexpected XLSX headers from Google Sheets');
+      error.code = 'BAD_XLSX_HEADERS';
+      throw error;
+    }
+    const body = rows.slice(1).map((cells) => {
+      if (!cells.length || cells[0] === null || cells[0] === undefined || cleanText(cells[0]) === '') return null;
+      return {
+        c: header.map((_, index) => {
+          const value = cells[index];
+          if (value === undefined || value === null || value === '') return { v: null };
+          if (index === 2) {
+            if (typeof value === 'number' && window.XLSX && window.XLSX.SSF) {
+              const date = window.XLSX.SSF.parse_date_code(value);
+              if (date) return { v: `Date(${date.y},${date.m - 1},${date.d})` };
+            }
+            if (value instanceof Date && !Number.isNaN(value.getTime())) {
+              return { v: `Date(${value.getUTCFullYear()},${value.getUTCMonth()},${value.getUTCDate()})` };
+            }
+            return { v: value };
+          }
+          return { v: value };
+        })
+      };
+    }).filter(Boolean);
+    return {
+      version: '0.6',
+      status: 'ok',
+      table: {
+        cols: header.map((label) => ({ label })),
+        rows: body
+      }
+    };
+  }
+
+  async function loadJsonp() {
     const base = `https://docs.google.com/spreadsheets/d/${CFG.SHEET_ID}/gviz/tq`;
     const params = [
       `gid=${encodeURIComponent(CFG.GID)}`,
@@ -257,9 +299,78 @@
     const response = await jsonpLoad(`${base}?${params.join('&')}`, 9000);
     const dataset = prepare(response);
     dataset.source = 'live';
+    dataset.transport = 'jsonp';
     dataset.snapshotAt = null;
     dataset.snapshotDate = null;
     return dataset;
+  }
+
+  async function loadXlsx() {
+    if (!window.XLSX || typeof window.XLSX.read !== 'function') {
+      const error = new Error('XLSX parser is not available');
+      error.code = 'NO_XLSX_PARSER';
+      throw error;
+    }
+    if (window.location.protocol === 'file:') {
+      const error = new Error('XLSX fetch is skipped for file:// previews');
+      error.code = 'FILE_PROTOCOL';
+      throw error;
+    }
+    const params = new URLSearchParams({
+      format: 'xlsx',
+      gid: CFG.GID,
+      range: CFG.RANGE,
+      _: String(Date.now())
+    });
+    const url = `https://docs.google.com/spreadsheets/d/${CFG.SHEET_ID}/export?${params.toString()}`;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 9000);
+    try {
+      const response = await fetch(url, {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'omit',
+        redirect: 'follow',
+        signal: controller.signal
+      });
+      if (!response.ok) {
+        const error = new Error(`Google Sheets XLSX export returned HTTP ${response.status}`);
+        error.code = 'XLSX_HTTP_ERROR';
+        throw error;
+      }
+      const buffer = await response.arrayBuffer();
+      const workbook = window.XLSX.read(new Uint8Array(buffer), { type: 'array', cellDates: false });
+      const sheet = workbook.Sheets[CFG.SHEET_NAME] || workbook.Sheets[workbook.SheetNames[0]];
+      if (!sheet) {
+        const error = new Error('Ride sheet is missing from XLSX response');
+        error.code = 'XLSX_SHEET_MISSING';
+        throw error;
+      }
+      const matrix = window.XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: null });
+      const dataset = prepare(xlsxToGvizResponse(matrix));
+      dataset.source = 'live';
+      dataset.transport = 'xlsx';
+      dataset.snapshotAt = null;
+      dataset.snapshotDate = null;
+      return dataset;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  function load() {
+    return new Promise((resolve, reject) => {
+      const attempts = [loadXlsx(), loadJsonp()];
+      let pending = attempts.length;
+      let lastError = null;
+      attempts.forEach((attempt) => {
+        attempt.then(resolve).catch((error) => {
+          lastError = error;
+          pending -= 1;
+          if (pending === 0) reject(lastError);
+        });
+      });
+    });
   }
 
   function loadSnapshot() {
